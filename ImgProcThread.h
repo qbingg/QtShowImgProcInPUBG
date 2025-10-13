@@ -5,6 +5,7 @@
 #include <opencv2/opencv.hpp>
 #include<QThread>
 #include <QImage>
+#include<QDebug>
 
 class ImgProcThread:public QThread
 {
@@ -74,9 +75,26 @@ protected:
             {
                 //原图
                 screen = s.function_colorfulScreenshotByHandle(x1,y1,x2,y2);
+
+                if(screen.empty())
+                {
+                    qDebug()<<"截取的图像为空";
+
+                    emit sendQImg(QImage());
+
+                    Sleep(100);//continue会跳过while最后一行的Sleep，在这里防止循环过多
+
+                    continue;//图像为空，不执行下面操作
+                }
+
                 //灰度图像
                 cv::cvtColor(screen, screen_gray, cv::COLOR_RGB2GRAY);
 
+
+
+                //******************************************************
+                //下面操作与Opencv图像处理无关。****************************
+                //******************************************************
                 switch (comboboxShowImgIndex) {
                 case 0:
                     emit sendQImg(cvMatToQImage(screen));
