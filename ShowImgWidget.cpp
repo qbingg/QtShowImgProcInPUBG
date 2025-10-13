@@ -9,10 +9,10 @@ ShowImgWidget::ShowImgWidget(QWidget *parent)
 
     //确定截图区域，不考虑窗口缩放倍率
     //在这设置，与线程类统一
-    int x1 = 0;
-    int y1 =0;
-    int x2 = 2560;
-    int y2 =1440;
+    int x1 = 696;
+    int y1 =135;
+    int x2 = 1870;
+    int y2 =1170;
     // int x2 = 1600;
     // int y2 =1000;
     resize(x2-x1,y2-y1);

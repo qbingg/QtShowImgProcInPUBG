@@ -72,9 +72,10 @@ protected:
             //按下右键
             while ((GetAsyncKeyState(VK_RBUTTON) & 0x8000))
             {
+                //原图
                 screen = s.function_colorfulScreenshotByHandle(x1,y1,x2,y2);
-
-                cv::cvtColor(screen, screen_gray, cv::COLOR_GRAY2RGB);
+                //灰度图像
+                cv::cvtColor(screen, screen_gray, cv::COLOR_RGB2GRAY);
 
                 switch (comboboxShowImgIndex) {
                 case 0:
