@@ -41,6 +41,26 @@ private:
             return QImage(rgba.data, rgba.cols, rgba.rows,
                           static_cast<int>(rgba.step), QImage::Format_RGBA8888).copy();
         }
+        case CV_32FC1: { // 单通道浮点图（如sqrBoxFilter结果）
+            // 归一化到0-255并转换为8UC1
+            cv::Mat normalized;
+            cv::normalize(mat, normalized, 0, 255, cv::NORM_MINMAX, CV_8UC1);
+            // 再转换为RGB显示
+            cv::Mat rgb;
+            cv::cvtColor(normalized, rgb, cv::COLOR_GRAY2RGB);
+            return QImage(rgb.data, rgb.cols, rgb.rows,
+                          static_cast<int>(rgb.step), QImage::Format_RGB888).copy();
+        }
+        case CV_32FC3: { // 三通道浮点图
+            // 归一化到0-255并转换为8UC3
+            cv::Mat normalized;
+            cv::normalize(mat, normalized, 0, 255, cv::NORM_MINMAX, CV_8UC3);
+            // BGR转RGB
+            cv::Mat rgb;
+            cv::cvtColor(normalized, rgb, cv::COLOR_BGR2RGB);
+            return QImage(rgb.data, rgb.cols, rgb.rows,
+                          static_cast<int>(rgb.step), QImage::Format_RGB888).copy();
+        }
         default:
             qWarning("Unsupported format");
             return QImage();
@@ -90,27 +110,68 @@ protected:
                 //灰度图像
                 cv::cvtColor(screen, screen_gray, cv::COLOR_RGB2GRAY);
 
-                //灰度图像自适应二值化
-                cv::Mat adaptive_mean, adaptive_gauss;
-                adaptiveThreshold(screen_gray, adaptive_mean, 255, cv::ADAPTIVE_THRESH_MEAN_C, cv::THRESH_BINARY, 55, 0);
-                adaptiveThreshold(screen_gray, adaptive_gauss, 255, cv::ADAPTIVE_THRESH_GAUSSIAN_C, cv::THRESH_BINARY, 55, 0);
-
-                //******************************************************
-                //下面操作与Opencv图像处理无关。****************************
-                //******************************************************
                 switch (comboboxShowImgIndex) {
-                case 0:
+                case 0:{//原图
                     emit sendQImg(cvMatToQImage(screen));
                     break;
-                case 1:
+                }
+                case 1:{//灰度图像
                     emit sendQImg(cvMatToQImage(screen_gray));
                     break;
-                case 2://高斯法
+                }
+                case 2:{//灰度图像自适应二值化//高斯法
+                    cv::Mat adaptive_gauss;
+                    adaptiveThreshold(screen_gray, adaptive_gauss, 255, cv::ADAPTIVE_THRESH_GAUSSIAN_C, cv::THRESH_BINARY, 55, 0);
                     emit sendQImg(cvMatToQImage(adaptive_gauss));
                     break;
-                case 3://均值法
+                }
+                case 3:{//灰度图像自适应二值化//均值法
+                    cv::Mat adaptive_mean;
+                    adaptiveThreshold(screen_gray, adaptive_mean, 255, cv::ADAPTIVE_THRESH_MEAN_C, cv::THRESH_BINARY, 55, 0);
                     emit sendQImg(cvMatToQImage(adaptive_mean));
                     break;
+                }
+                case 4:{//均值滤波
+                    cv::Mat result_3, result_9;  //存放含有椒盐噪声滤波结果，后面数字代表滤波器尺寸
+                    //调用均值滤波函数blur()进行滤波
+                    blur(screen, result_3, cv::Size(3, 3));
+                    //blur(equalLena, result_9, Size(9, 9));
+
+                    emit sendQImg(cvMatToQImage(result_3));
+                    break;
+                }
+                case 5:{//方框滤波boxFilter()
+                    cv::Mat resultNorm;
+                    boxFilter(screen, resultNorm, -1, cv::Size(3, 3), cv::Point(-1, -1), true);  //进行归一化
+                    //boxFilter(screen, result, -1, Size(3, 3), Point(-1, -1), false);  //不进行归一化
+
+                    emit sendQImg(cvMatToQImage(resultNorm));
+                    break;
+                }
+                case 6:{//方框滤波sqrBoxFilter()
+
+                    //验证方框滤波算法的数据矩阵
+                    float points[25] = { 1,2,3,4,5,
+                                        6,7,8,9,10,
+                                        11,12,13,14,15,
+                                        16,17,18,19,20,
+                                        21,22,23,24,25 };
+                    cv::Mat data(5, 5, CV_32FC1, points);
+                    //将CV_8U类型转换成CV_32F类型
+                    cv::Mat equalLena_32F;
+                    screen.convertTo(equalLena_32F, CV_32F, 1.0 / 255);
+                    cv::Mat resultNorm, result, dataSqrNorm, dataSqr, equalLena_32FSqr;
+                    //方框滤波sqrBoxFilter()
+                    sqrBoxFilter(data, dataSqrNorm, -1, cv::Size(3, 3), cv::Point(-1, -1),
+                                 true, cv::BORDER_CONSTANT);  //进行归一化
+                    sqrBoxFilter(data, dataSqr, -1, cv::Size(3, 3), cv::Point(-1, -1),
+                                 false, cv::BORDER_CONSTANT);  //不进行归一化
+                    sqrBoxFilter(equalLena_32F, equalLena_32FSqr, -1, cv::Size(3, 3), cv::Point(-1, -1),
+                                 true, cv::BORDER_CONSTANT);
+
+                    emit sendQImg(cvMatToQImage(equalLena_32FSqr));
+                    break;
+                }
                 default:
                     break;
                 }

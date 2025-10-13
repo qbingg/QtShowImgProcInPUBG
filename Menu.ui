@@ -26,22 +26,37 @@
      <widget class="QComboBox" name="comboBoxShowImg">
       <item>
        <property name="text">
-        <string>原图</string>
+        <string>0原图</string>
        </property>
       </item>
       <item>
        <property name="text">
-        <string>灰度</string>
+        <string>1灰度</string>
        </property>
       </item>
       <item>
        <property name="text">
-        <string>灰度图像自适应二值化-高斯法</string>
+        <string>2灰度图像自适应二值化-高斯法</string>
        </property>
       </item>
       <item>
        <property name="text">
-        <string>灰度图像自适应二值化-均值法</string>
+        <string>3灰度图像自适应二值化-均值法</string>
+       </property>
+      </item>
+      <item>
+       <property name="text">
+        <string>4均值滤波（3x3滤波器）</string>
+       </property>
+      </item>
+      <item>
+       <property name="text">
+        <string>5方框滤波boxFilter()</string>
+       </property>
+      </item>
+      <item>
+       <property name="text">
+        <string>6方框滤波sqrBoxFilter()</string>
        </property>
       </item>
      </widget>
