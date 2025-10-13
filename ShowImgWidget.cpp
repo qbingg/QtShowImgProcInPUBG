@@ -16,6 +16,7 @@ ShowImgWidget::ShowImgWidget(QWidget *parent)
     // int x2 = 1600;
     // int y2 =1000;
     resize(x2-x1,y2-y1);
+    move(x1,y1);//窗口默认居中，而我的截图位置不居中，需要手动设置位置
 
     m_ImgProcThread.setScreenCaptureArea(x1,y1,x2,y2);
 
