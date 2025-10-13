@@ -34,6 +34,16 @@
         <string>灰度</string>
        </property>
       </item>
+      <item>
+       <property name="text">
+        <string>灰度图像自适应二值化-高斯法</string>
+       </property>
+      </item>
+      <item>
+       <property name="text">
+        <string>灰度图像自适应二值化-均值法</string>
+       </property>
+      </item>
      </widget>
     </item>
     <item>

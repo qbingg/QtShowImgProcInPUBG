@@ -90,7 +90,10 @@ protected:
                 //灰度图像
                 cv::cvtColor(screen, screen_gray, cv::COLOR_RGB2GRAY);
 
-
+                //灰度图像自适应二值化
+                cv::Mat adaptive_mean, adaptive_gauss;
+                adaptiveThreshold(screen_gray, adaptive_mean, 255, cv::ADAPTIVE_THRESH_MEAN_C, cv::THRESH_BINARY, 55, 0);
+                adaptiveThreshold(screen_gray, adaptive_gauss, 255, cv::ADAPTIVE_THRESH_GAUSSIAN_C, cv::THRESH_BINARY, 55, 0);
 
                 //******************************************************
                 //下面操作与Opencv图像处理无关。****************************
@@ -102,7 +105,12 @@ protected:
                 case 1:
                     emit sendQImg(cvMatToQImage(screen_gray));
                     break;
-
+                case 2://高斯法
+                    emit sendQImg(cvMatToQImage(adaptive_gauss));
+                    break;
+                case 3://均值法
+                    emit sendQImg(cvMatToQImage(adaptive_mean));
+                    break;
                 default:
                     break;
                 }
