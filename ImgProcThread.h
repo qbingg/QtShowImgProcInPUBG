@@ -81,9 +81,18 @@ public:
     }
 signals:
     void sendQImg(QImage);
+    void sendImgProcDuration(long long);
+    void sendUpdateSignal();
 protected:
     void run()override
     {
+        // 开始计时
+        std::chrono::steady_clock::time_point start;
+        start = std::chrono::high_resolution_clock::now();//初始化赋值一次
+        // 停止计时
+        std::chrono::steady_clock::time_point end;
+        end = std::chrono::high_resolution_clock::now();//初始化赋值一次
+        long long duration;
         ScreenCapture s;
         cv::Mat screen;
         cv::Mat screen_gray;
@@ -96,85 +105,93 @@ protected:
                 //原图
                 screen = s.function_colorfulScreenshotByHandle(x1,y1,x2,y2);
 
-                if(screen.empty())
+                if(!screen.empty())
+                {
+                    //灰度图像
+                    cv::cvtColor(screen, screen_gray, cv::COLOR_RGB2GRAY);
+
+                    switch (comboboxShowImgIndex) {
+                    case 0:{//原图
+                        emit sendQImg(cvMatToQImage(screen));
+                        break;
+                    }
+                    case 1:{//灰度图像
+                        emit sendQImg(cvMatToQImage(screen_gray));
+                        break;
+                    }
+                    case 2:{//灰度图像自适应二值化//高斯法
+                        cv::Mat adaptive_gauss;
+                        adaptiveThreshold(screen_gray, adaptive_gauss, 255, cv::ADAPTIVE_THRESH_GAUSSIAN_C, cv::THRESH_BINARY, 55, 0);
+                        emit sendQImg(cvMatToQImage(adaptive_gauss));
+                        break;
+                    }
+                    case 3:{//灰度图像自适应二值化//均值法
+                        cv::Mat adaptive_mean;
+                        adaptiveThreshold(screen_gray, adaptive_mean, 255, cv::ADAPTIVE_THRESH_MEAN_C, cv::THRESH_BINARY, 55, 0);
+                        emit sendQImg(cvMatToQImage(adaptive_mean));
+                        break;
+                    }
+                    case 4:{//均值滤波
+                        cv::Mat result_3, result_9;  //存放含有椒盐噪声滤波结果，后面数字代表滤波器尺寸
+                        //调用均值滤波函数blur()进行滤波
+                        blur(screen, result_3, cv::Size(3, 3));
+                        //blur(equalLena, result_9, Size(9, 9));
+
+                        emit sendQImg(cvMatToQImage(result_3));
+                        break;
+                    }
+                    case 5:{//方框滤波boxFilter()
+                        cv::Mat resultNorm;
+                        boxFilter(screen, resultNorm, -1, cv::Size(3, 3), cv::Point(-1, -1), true);  //进行归一化
+                        //boxFilter(screen, result, -1, Size(3, 3), Point(-1, -1), false);  //不进行归一化
+
+                        emit sendQImg(cvMatToQImage(resultNorm));
+                        break;
+                    }
+                    case 6:{//方框滤波sqrBoxFilter()
+
+                        //验证方框滤波算法的数据矩阵
+                        float points[25] = { 1,2,3,4,5,
+                                            6,7,8,9,10,
+                                            11,12,13,14,15,
+                                            16,17,18,19,20,
+                                            21,22,23,24,25 };
+                        cv::Mat data(5, 5, CV_32FC1, points);
+                        //将CV_8U类型转换成CV_32F类型
+                        cv::Mat equalLena_32F;
+                        screen.convertTo(equalLena_32F, CV_32F, 1.0 / 255);
+                        cv::Mat resultNorm, result, dataSqrNorm, dataSqr, equalLena_32FSqr;
+                        //方框滤波sqrBoxFilter()
+                        sqrBoxFilter(data, dataSqrNorm, -1, cv::Size(3, 3), cv::Point(-1, -1),
+                                     true, cv::BORDER_CONSTANT);  //进行归一化
+                        sqrBoxFilter(data, dataSqr, -1, cv::Size(3, 3), cv::Point(-1, -1),
+                                     false, cv::BORDER_CONSTANT);  //不进行归一化
+                        sqrBoxFilter(equalLena_32F, equalLena_32FSqr, -1, cv::Size(3, 3), cv::Point(-1, -1),
+                                     true, cv::BORDER_CONSTANT);
+
+                        emit sendQImg(cvMatToQImage(equalLena_32FSqr));
+                        break;
+                    }
+                    default:
+                        break;
+                    }
+
+                    if(!sendUpdateOnceToClear)
+                    {
+                        sendUpdateOnceToClear = true;
+                    }
+                }
+                else
                 {
                     qDebug()<<"截取的图像为空";
 
                     emit sendQImg(QImage());
-
-                    Sleep(100);//continue会跳过while最后一行的Sleep，在这里防止循环过多
-
-                    continue;//图像为空，不执行下面操作
                 }
 
-                //灰度图像
-                cv::cvtColor(screen, screen_gray, cv::COLOR_RGB2GRAY);
 
-                switch (comboboxShowImgIndex) {
-                case 0:{//原图
-                    emit sendQImg(cvMatToQImage(screen));
-                    break;
-                }
-                case 1:{//灰度图像
-                    emit sendQImg(cvMatToQImage(screen_gray));
-                    break;
-                }
-                case 2:{//灰度图像自适应二值化//高斯法
-                    cv::Mat adaptive_gauss;
-                    adaptiveThreshold(screen_gray, adaptive_gauss, 255, cv::ADAPTIVE_THRESH_GAUSSIAN_C, cv::THRESH_BINARY, 55, 0);
-                    emit sendQImg(cvMatToQImage(adaptive_gauss));
-                    break;
-                }
-                case 3:{//灰度图像自适应二值化//均值法
-                    cv::Mat adaptive_mean;
-                    adaptiveThreshold(screen_gray, adaptive_mean, 255, cv::ADAPTIVE_THRESH_MEAN_C, cv::THRESH_BINARY, 55, 0);
-                    emit sendQImg(cvMatToQImage(adaptive_mean));
-                    break;
-                }
-                case 4:{//均值滤波
-                    cv::Mat result_3, result_9;  //存放含有椒盐噪声滤波结果，后面数字代表滤波器尺寸
-                    //调用均值滤波函数blur()进行滤波
-                    blur(screen, result_3, cv::Size(3, 3));
-                    //blur(equalLena, result_9, Size(9, 9));
 
-                    emit sendQImg(cvMatToQImage(result_3));
-                    break;
-                }
-                case 5:{//方框滤波boxFilter()
-                    cv::Mat resultNorm;
-                    boxFilter(screen, resultNorm, -1, cv::Size(3, 3), cv::Point(-1, -1), true);  //进行归一化
-                    //boxFilter(screen, result, -1, Size(3, 3), Point(-1, -1), false);  //不进行归一化
 
-                    emit sendQImg(cvMatToQImage(resultNorm));
-                    break;
-                }
-                case 6:{//方框滤波sqrBoxFilter()
 
-                    //验证方框滤波算法的数据矩阵
-                    float points[25] = { 1,2,3,4,5,
-                                        6,7,8,9,10,
-                                        11,12,13,14,15,
-                                        16,17,18,19,20,
-                                        21,22,23,24,25 };
-                    cv::Mat data(5, 5, CV_32FC1, points);
-                    //将CV_8U类型转换成CV_32F类型
-                    cv::Mat equalLena_32F;
-                    screen.convertTo(equalLena_32F, CV_32F, 1.0 / 255);
-                    cv::Mat resultNorm, result, dataSqrNorm, dataSqr, equalLena_32FSqr;
-                    //方框滤波sqrBoxFilter()
-                    sqrBoxFilter(data, dataSqrNorm, -1, cv::Size(3, 3), cv::Point(-1, -1),
-                                 true, cv::BORDER_CONSTANT);  //进行归一化
-                    sqrBoxFilter(data, dataSqr, -1, cv::Size(3, 3), cv::Point(-1, -1),
-                                 false, cv::BORDER_CONSTANT);  //不进行归一化
-                    sqrBoxFilter(equalLena_32F, equalLena_32FSqr, -1, cv::Size(3, 3), cv::Point(-1, -1),
-                                 true, cv::BORDER_CONSTANT);
-
-                    emit sendQImg(cvMatToQImage(equalLena_32FSqr));
-                    break;
-                }
-                default:
-                    break;
-                }
                 /*
                 switch (comboboxShowImgIndex) {
                 case 0:
@@ -213,10 +230,18 @@ protected:
                 emit sendQImg(cvMatToQImage(cv::imread("C:\\Users\\lwm\\Desktop\\1.png", cv::IMREAD_UNCHANGED)));
 */
 
-                if(!sendUpdateOnceToClear)
-                {
-                    sendUpdateOnceToClear = true;
-                }
+
+
+                // 停止计时
+                end = std::chrono::high_resolution_clock::now();
+                // 计算持续时间并转换为毫秒
+                duration = std::chrono::duration_cast<std::chrono::milliseconds>(end - start).count();
+                // 发送图像处理耗时
+                emit sendImgProcDuration(duration);
+                // 开始计时
+                start = std::chrono::high_resolution_clock::now();
+
+                emit sendUpdateSignal();
                 Sleep(1);
             }
             if(sendUpdateOnceToClear)
@@ -224,6 +249,10 @@ protected:
                 sendUpdateOnceToClear = false;
 
                 emit sendQImg(QImage());
+
+                emit sendImgProcDuration(66576657);
+
+                emit sendUpdateSignal();
             }
 
             Sleep(1);

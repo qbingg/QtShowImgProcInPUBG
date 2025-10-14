@@ -22,6 +22,12 @@ ShowImgWidget::ShowImgWidget(QWidget *parent)
 
     //绑定子线程的槽函数：接受信号
     connect(&m_ImgProcThread,&ImgProcThread::sendQImg,this,&ShowImgWidget::receiveQImg);
+    connect(&m_ImgProcThread,&ImgProcThread::sendImgProcDuration,this,&ShowImgWidget::receiveImgProcDuration);
+    connect(&m_ImgProcThread,&ImgProcThread::sendUpdateSignal,this,&ShowImgWidget::receiveUpdateSignal);
+
+    start = std::chrono::high_resolution_clock::now();//初始化赋值一次
+
+    end = std::chrono::high_resolution_clock::now();//初始化赋值一次
 }
 
 ShowImgWidget::~ShowImgWidget()
@@ -58,6 +64,23 @@ void ShowImgWidget::paintEvent(QPaintEvent *event)
     painter.setBrush(Qt::NoBrush);
     painter.drawRect(rect().adjusted(1, 1, -1, -1));  // 向内缩进1像素，避免边缘被裁剪
 
+    //显示耗时
+    painter.setPen(Qt::green);
+    QFont font1;
+    font1.setPointSizeF(15);
+    painter.setFont(font1);
+    QString str ="图像处理耗时：\t"+ QString::number(imgProc_duration);
+    painter.drawText(5,20 , str);
+
+    // 停止计时
+    end = std::chrono::high_resolution_clock::now();
+    // 计算持续时间并转换为毫秒
+    painting_duration = std::chrono::duration_cast<std::chrono::milliseconds>(end - start).count();
+    // 开始计时
+    start = std::chrono::high_resolution_clock::now();
+    QString str2 ="图片绘制耗时：\t"+ QString::number(painting_duration);
+    painter.drawText(5,20 *2 , str2);
+
     QWidget::paintEvent(event);
 }
 
@@ -75,5 +98,16 @@ void ShowImgWidget::stopThread()
 void ShowImgWidget::receiveQImg(QImage new_show_qimg)
 {
     show_qimg=new_show_qimg;
+    //update();
+}
+
+void ShowImgWidget::receiveImgProcDuration(long long new_imgProc_duration)
+{
+    imgProc_duration = new_imgProc_duration;
+    //update();
+}
+
+void ShowImgWidget::receiveUpdateSignal()
+{
     update();
 }
