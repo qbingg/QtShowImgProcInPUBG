@@ -42,6 +42,9 @@ void ShowImgWidget::changeThreadComboboxShowImgIndex(int index)
 
 void ShowImgWidget::paintEvent(QPaintEvent *event)
 {
+    // 开始测量单次paintEvent的实际执行时间
+    auto paint_execute_start = std::chrono::high_resolution_clock::now();
+
     QPainter painter(this);
 
     if(!show_qimg.isNull())
@@ -62,24 +65,33 @@ void ShowImgWidget::paintEvent(QPaintEvent *event)
     QPen pen(Qt::green, 2);
     painter.setPen(pen);
     painter.setBrush(Qt::NoBrush);
-    painter.drawRect(rect().adjusted(1, 1, -1, -1));  // 向内缩进1像素，避免边缘被裁剪
+    painter.drawRect(rect().adjusted(1, 1, -1, -1));
 
     //显示耗时
     painter.setPen(Qt::green);
     QFont font1;
     font1.setPointSizeF(15);
     painter.setFont(font1);
-    QString str ="图像处理耗时：\t"+ QString::number(imgProc_duration);
-    painter.drawText(5,20 , str);
 
-    // 停止计时
+    QString str = "图像处理耗时：\t" + QString::number(imgProc_duration) + " ms";
+    painter.drawText(5, 20, str);
+
+    // 停止计时 - 这是相邻两次paintEvent的调用间隔
     end = std::chrono::high_resolution_clock::now();
-    // 计算持续时间并转换为毫秒
     painting_duration = std::chrono::duration_cast<std::chrono::milliseconds>(end - start).count();
-    // 开始计时
+    // 开始计时 - 为下一次间隔测量做准备
     start = std::chrono::high_resolution_clock::now();
-    QString str2 ="图片绘制耗时：\t"+ QString::number(painting_duration);
-    painter.drawText(5,20 *2 , str2);
+
+    QString str2 = "paint调用间隔：\t" + QString::number(painting_duration) + " ms";
+    painter.drawText(5, 20 * 2, str2);
+
+    // 测量真正的paintEvent执行时间（使用微秒）
+    auto paint_execute_end = std::chrono::high_resolution_clock::now();
+    auto paint_execute_duration_us = std::chrono::duration_cast<std::chrono::microseconds>(
+                                         paint_execute_end - paint_execute_start).count();
+
+    QString str3 = QString("paint执行耗时：\t%1 ms").arg(paint_execute_duration_us / 1000.0, 0, 'f', 3);
+    painter.drawText(5, 20 * 3, str3);
 
     QWidget::paintEvent(event);
 }
