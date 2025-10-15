@@ -6,7 +6,7 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>200</width>
+    <width>215</width>
     <height>200</height>
    </rect>
   </property>
@@ -59,6 +59,11 @@
         <string>6方框滤波sqrBoxFilter()</string>
        </property>
       </item>
+      <item>
+       <property name="text">
+        <string>7HSV颜色提取（负片）</string>
+       </property>
+      </item>
      </widget>
     </item>
     <item>
@@ -81,8 +86,8 @@
     <rect>
      <x>0</x>
      <y>0</y>
-     <width>200</width>
-     <height>21</height>
+     <width>215</width>
+     <height>20</height>
     </rect>
    </property>
   </widget>

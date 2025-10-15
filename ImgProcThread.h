@@ -172,6 +172,42 @@ protected:
                         emit sendQImg(cvMatToQImage(equalLena_32FSqr));
                         break;
                     }
+                    case 7: { //HSV颜色提取
+                        cv::Mat screen_negative;
+                        cv::bitwise_not(screen, screen_negative); // 转为负片
+
+                        // 转换为HSV颜色空间
+                        cv::Mat hsv;
+                        cv::cvtColor(screen_negative, hsv, cv::COLOR_BGR2HSV);
+
+                        // 定义宽松的浅白色/浅色范围
+                        // H: 任意色调 (0-180)
+                        // S: 低饱和度 (0-50)，排除彩色
+                        // V: 高亮度 (200-255)，确保是浅色
+                        cv::Scalar lower_white = cv::Scalar(0, 0, 200);   // 宽松的浅白色下限
+                        cv::Scalar upper_white = cv::Scalar(180, 50, 255); // 宽松的浅白色上限
+
+                        // 创建掩码
+                        cv::Mat mask;
+                        cv::inRange(hsv, lower_white, upper_white, mask);
+
+                        // 可选：进行形态学操作去除小噪点（保持宽松）
+                        cv::Mat kernel = cv::getStructuringElement(cv::MORPH_ELLIPSE, cv::Size(3, 3));
+                        cv::morphologyEx(mask, mask, cv::MORPH_OPEN, kernel);
+
+                        // 应用掩码到原图
+                        cv::Mat result;
+                        screen_negative.copyTo(result, mask);
+
+                        // 对于非浅白色区域，可以设置为黑色或其他颜色
+                        // cv::Mat background = cv::Mat::zeros(screen_negative.size(), screen_negative.type());
+                        // background.copyTo(result, ~mask);
+
+                        cv::bitwise_not(result, result); // 转为原片
+
+                        emit sendQImg(cvMatToQImage(result));
+                        break;
+                    }
                     default:
                         break;
                     }
