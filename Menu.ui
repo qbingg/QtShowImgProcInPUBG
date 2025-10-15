@@ -64,6 +64,36 @@
         <string>7HSV颜色提取（负片）</string>
        </property>
       </item>
+      <item>
+       <property name="text">
+        <string>8高阈值Canny</string>
+       </property>
+      </item>
+      <item>
+       <property name="text">
+        <string>9低阈值Canny</string>
+       </property>
+      </item>
+      <item>
+       <property name="text">
+        <string>10高斯模糊后Canny</string>
+       </property>
+      </item>
+      <item>
+       <property name="text">
+        <string>11HSV颜色提取+高阈值Canny</string>
+       </property>
+      </item>
+      <item>
+       <property name="text">
+        <string>12HSV颜色提取+低阈值Canny</string>
+       </property>
+      </item>
+      <item>
+       <property name="text">
+        <string>13HSV颜色提取+高斯模糊Canny</string>
+       </property>
+      </item>
      </widget>
     </item>
     <item>
