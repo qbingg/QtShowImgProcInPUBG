@@ -136,7 +136,17 @@
       </item>
       <item>
        <property name="text">
-        <string>22中位数*2+模板匹配</string>
+        <string>22中位数*2+模板匹配(假的，这是原灰度图)</string>
+       </property>
+      </item>
+      <item>
+       <property name="text">
+        <string>23直接将灰度图进行模板匹配</string>
+       </property>
+      </item>
+      <item>
+       <property name="text">
+        <string>24中位数筛选后模板匹配</string>
        </property>
       </item>
      </widget>

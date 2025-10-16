@@ -771,7 +771,7 @@ protected:
                         emit sendQImg(cvMatToQImage(result_bgr));
                         break;
                     }
-                    case 22: { // 基于中位数分段的白色段中位数阈值筛选 + 模板匹配
+                    case 22: { // 基于中位数分段的白色段中位数阈值筛选 + 模板匹配 （假的，用的是原灰度图像）
                         cv::Mat gray_negative;
                         cv::bitwise_not(screen_gray, gray_negative); // 转为负片
 
@@ -873,6 +873,147 @@ protected:
                         emit sendQImg(cvMatToQImage(result_bgr));
                         break;
                     }
+                    case 23: { // 直接将灰度图进行模板匹配
+
+                        // 读取模板图像
+                        cv::Mat templ = cv::imread("templ.jpg", cv::IMREAD_GRAYSCALE);
+                        if (templ.empty()) {
+                            qDebug() << "无法加载模板图像 templ.jpg";
+                            //emit sendQImg(cvMatToQImage(result_bgr));
+                            break;
+                        }
+
+                        // 模板匹配
+                        cv::Mat match_result;
+                        cv::matchTemplate(screen_gray, templ, match_result, cv::TM_CCOEFF_NORMED);
+
+                        // 寻找最佳匹配位置
+                        double minVal, maxVal;
+                        cv::Point minLoc, maxLoc;
+                        cv::minMaxLoc(match_result, &minVal, &maxVal, &minLoc, &maxLoc);
+
+                        // 设置匹配阈值（可根据需要调整）
+                        double match_threshold = 0.0;
+                        if (maxVal >= match_threshold) {
+                            // 在result_bgr上绘制绿色矩形
+                            cv::Rect match_rect(maxLoc.x, maxLoc.y, templ.cols, templ.rows);
+                            cv::rectangle(screen_gray, match_rect, cv::Scalar(0, 255, 0), 2);
+
+                            // 可选：也在原图上绘制矩形用于对比
+                            // cv::rectangle(source_image, match_rect, cv::Scalar(0, 255, 0), 2);
+
+                            qDebug() << "找到匹配，相似度:" << maxVal << "位置:" << maxLoc.x << "," << maxLoc.y;
+                        } else {
+                            qDebug() << "未找到足够相似的匹配，最高相似度:" << maxVal;
+                        }
+
+                        // 输出统计信息用于调试
+                        //qDebug() << "整体中位数:" << overall_median << "白色段中位数(Q3):" << white_segment_median;
+
+                        emit sendQImg(cvMatToQImage(screen_gray));
+                        break;
+                    }
+                    case 24: { // 基于中位数分段的白色段中位数阈值筛选 + 模板匹配
+                        cv::Mat gray_negative;
+                        cv::bitwise_not(screen_gray, gray_negative); // 转为负片
+
+                        // 计算负片的直方图中位数（第一中位数）
+                        std::vector<cv::Mat> images = {gray_negative};
+                        std::vector<int> channels = {0};
+                        std::vector<int> histSize = {256};
+                        std::vector<float> ranges = {0, 256};
+
+                        cv::Mat hist;
+                        cv::calcHist(images, channels, cv::Mat(), hist, histSize, ranges);
+
+                        // 计算整体中位数
+                        int total_pixels = gray_negative.rows * gray_negative.cols;
+                        int median_count = total_pixels / 2;
+                        int current_count = 0;
+                        double overall_median = 0;
+
+                        for (int i = 0; i < 256; i++) {
+                            current_count += hist.at<float>(i);
+                            if (current_count >= median_count) {
+                                overall_median = i;
+                                break;
+                            }
+                        }
+
+                        // 计算白色段（大于整体中位数）的中位数（即第三四分位数Q3）
+                        int white_total_count = 0;
+                        for (int i = overall_median + 1; i < 256; i++) {
+                            white_total_count += hist.at<float>(i);
+                        }
+
+                        int white_median_count = white_total_count / 2;
+                        current_count = 0;
+                        double white_segment_median = overall_median; // 默认值
+
+                        for (int i = overall_median + 1; i < 256; i++) {
+                            current_count += hist.at<float>(i);
+                            if (current_count >= white_median_count) {
+                                white_segment_median = i;
+                                break;
+                            }
+                        }
+
+                        // 使用白色段的中位数作为阈值，去除低于该值的颜色
+                        cv::Mat mask;
+                        cv::threshold(gray_negative, mask, white_segment_median, 255, cv::THRESH_BINARY);
+
+                        // 应用掩码到原负片
+                        cv::Mat result_negative;
+                        gray_negative.copyTo(result_negative, mask);
+
+                        // 转为原片
+                        cv::Mat result;
+                        cv::bitwise_not(result_negative, result);
+
+                        // 转换为3通道图像用于显示
+                        cv::Mat result_bgr;
+                        cv::cvtColor(result, result_bgr, cv::COLOR_GRAY2BGR);
+
+
+                        // 读取模板图像
+                        cv::Mat templ = cv::imread("templ.jpg", cv::IMREAD_GRAYSCALE);
+                        if (templ.empty()) {
+                            qDebug() << "无法加载模板图像 templ.jpg";
+                            emit sendQImg(cvMatToQImage(result_bgr));
+                            break;
+                        }
+
+                        // 模板匹配
+                        cv::Mat match_result;
+                        cv::matchTemplate(result, templ, match_result, cv::TM_CCOEFF_NORMED);
+
+                        // 寻找最佳匹配位置
+                        double minVal, maxVal;
+                        cv::Point minLoc, maxLoc;
+                        cv::minMaxLoc(match_result, &minVal, &maxVal, &minLoc, &maxLoc);
+
+                        // 设置匹配阈值（可根据需要调整）
+                        double match_threshold = 0.0;
+                        if (maxVal >= match_threshold) {
+                            // 在result_bgr上绘制绿色矩形
+                            cv::Rect match_rect(maxLoc.x, maxLoc.y, templ.cols, templ.rows);
+                            cv::rectangle(result_bgr, match_rect, cv::Scalar(255, 0, 0), 2);
+
+                            // 可选：也在原图上绘制矩形用于对比
+                            // cv::rectangle(source_image, match_rect, cv::Scalar(0, 255, 0), 2);
+
+                            qDebug() << "找到匹配，相似度:" << maxVal << "位置:" << maxLoc.x << "," << maxLoc.y;
+                        } else {
+                            qDebug() << "未找到足够相似的匹配，最高相似度:" << maxVal;
+                        }
+
+                        // 输出统计信息用于调试
+                        qDebug() << "整体中位数:" << overall_median << "白色段中位数(Q3):" << white_segment_median;
+
+                        emit sendQImg(cvMatToQImage(result_bgr));
+                        break;
+                    }
+
 
                     default:
                         break;
