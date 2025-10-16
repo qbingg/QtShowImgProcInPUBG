@@ -184,8 +184,8 @@ protected:
                         // H: 任意色调 (0-180)
                         // S: 低饱和度 (0-50)，排除彩色
                         // V: 高亮度 (200-255)，确保是浅色
-                        cv::Scalar lower_white = cv::Scalar(0, 0, 200);   // 宽松的浅白色下限
-                        cv::Scalar upper_white = cv::Scalar(180, 50, 255); // 宽松的浅白色上限
+                        cv::Scalar lower_white = cv::Scalar(0, 0, 45);   // 宽松的浅白色下限
+                        cv::Scalar upper_white = cv::Scalar(180, 120, 255); // 宽松的浅白色上限
 
                         // 创建掩码
                         cv::Mat mask;
@@ -356,6 +356,524 @@ protected:
                         emit sendQImg(cvMatToQImage(edges));
                         break;
                     }
+                    case 14: { // 霍夫直线检测 - 只绘制严格平行X/Y轴线段
+                        try {
+                            if (screen.empty()) return;
+
+                            cv::Mat gray, edge;
+                            if (screen.channels() == 3) {
+                                cv::cvtColor(screen, gray, cv::COLOR_BGR2GRAY);
+                            } else {
+                                gray = screen.clone();
+                            }
+
+                            // 边缘检测
+                            cv::Canny(gray, edge, 80, 180, 3, false);
+                            cv::threshold(edge, edge, 170, 255, cv::THRESH_BINARY);
+
+                            // 霍夫直线检测
+                            std::vector<cv::Vec4i> lines;
+                            cv::HoughLinesP(edge, lines, 1, CV_PI / 180, 150, 30, 10);
+
+                            // 创建结果图像
+                            cv::Mat result;
+                            cv::cvtColor(gray, result, cv::COLOR_GRAY2BGR);
+
+                            // 只绘制严格水平或垂直的线段
+                            for (size_t i = 0; i < lines.size(); i++) {
+                                cv::Vec4i line = lines[i];
+                                int x1 = line[0], y1 = line[1], x2 = line[2], y2 = line[3];
+
+                                // 严格水平线（y坐标相同）
+                                if (std::abs(y1 - y2) <= 2) {  // 允许2像素的容差
+                                    cv::line(result,
+                                             cv::Point(x1, y1),
+                                             cv::Point(x2, y2),
+                                             cv::Scalar(0, 0, 255),  // 红色水平线
+                                             2);
+                                }
+                                // 严格垂直线（x坐标相同）
+                                else if (std::abs(x1 - x2) <= 2) {  // 允许2像素的容差
+                                    cv::line(result,
+                                             cv::Point(x1, y1),
+                                             cv::Point(x2, y2),
+                                             cv::Scalar(0, 255, 0),  // 绿色垂直线
+                                             2);
+                                }
+                            }
+
+                            emit sendQImg(cvMatToQImage(result));
+
+                        } catch (...) {
+                            qWarning() << "霍夫直线检测异常";
+                        }
+                        break;
+                    }
+                    case 15: {
+                        cv::Mat screen_negative;
+                        cv::bitwise_not(screen, screen_negative); // 转为负片
+
+                        // 创建结果矩阵
+                        cv::Mat result = cv::Mat::zeros(screen_negative.size(), screen_negative.type());
+
+                        // 遍历每个像素
+                        for (int y = 0; y < screen_negative.rows; y++) {
+                            for (int x = 0; x < screen_negative.cols; x++) {
+                                cv::Vec3b pixel = screen_negative.at<cv::Vec3b>(y, x);
+                                uchar b = pixel[0];
+                                uchar g = pixel[1];
+                                uchar r = pixel[2];
+
+                                // 计算RGB三个通道的相似度（标准差）
+                                double mean = (r + g + b) / 3.0;
+                                double variance = ((r - mean)*(r - mean) +
+                                                   (g - mean)*(g - mean) +
+                                                   (b - mean)*(b - mean)) / 3.0;
+                                double std_dev = std::sqrt(variance);
+
+                                // 宽松的黑色检测条件：
+                                // 1. RGB值相近（标准差小于阈值，表示颜色接近灰色）
+                                // 2. 平均亮度较低（但不是纯黑，适应半透明情况）
+                                bool is_near_black = (std_dev < 25) &&           // RGB值相近
+                                                     (mean < 120) &&             // 整体较暗但非纯黑
+                                                     (mean > 10);               // 排除纯黑/纯白
+
+                                if (is_near_black) {
+                                    result.at<cv::Vec3b>(y, x) = pixel; // 保留趋近于黑色的像素
+                                }
+                                // 其他像素在result中保持为黑色（0值）
+                            }
+                        }
+
+                        // 可选：进行形态学操作去除小噪点
+                        cv::Mat kernel = cv::getStructuringElement(cv::MORPH_ELLIPSE, cv::Size(3, 3));
+                        cv::morphologyEx(result, result, cv::MORPH_OPEN, kernel);
+
+                        cv::bitwise_not(result, result); // 转为原片
+
+                        emit sendQImg(cvMatToQImage(result));
+                        break;
+                    }
+                    case 16: { // 基于灰度统计的阈值筛选
+                        // 使用已存在的screen_gray灰度图
+                        cv::Mat gray_negative;
+                        cv::bitwise_not(screen_gray, gray_negative); // 转为负片
+
+                        // 计算负片的平均灰度值
+                        cv::Scalar mean_scalar = cv::mean(gray_negative);
+                        double mean_value = mean_scalar[0];
+
+                        // 计算负片的直方图中位数
+                        std::vector<cv::Mat> images = {gray_negative};
+                        std::vector<int> channels = {0};
+                        std::vector<int> histSize = {256};
+                        std::vector<float> ranges = {0, 256};
+
+                        cv::Mat hist;
+                        cv::calcHist(images, channels, cv::Mat(), hist, histSize, ranges);
+
+                        // 计算中位数
+                        int total_pixels = gray_negative.rows * gray_negative.cols;
+                        int median_count = total_pixels / 2;
+                        int current_count = 0;
+                        double median_value = 0;
+
+                        for (int i = 0; i < 256; i++) {
+                            current_count += hist.at<float>(i);
+                            if (current_count >= median_count) {
+                                median_value = i;
+                                break;
+                            }
+                        }
+
+                        // 使用中位数作为阈值，去除小于中位数的像素
+                        cv::Mat mask;
+                        cv::threshold(gray_negative, mask, median_value, 255, cv::THRESH_BINARY);
+
+                        // 应用掩码到原负片
+                        cv::Mat result_negative;
+                        gray_negative.copyTo(result_negative, mask);
+
+                        // 转为原片
+                        cv::Mat result;
+                        cv::bitwise_not(result_negative, result);
+
+                        // 转换为3通道图像用于显示
+                        cv::Mat result_bgr;
+                        cv::cvtColor(result, result_bgr, cv::COLOR_GRAY2BGR);
+
+                        // 输出统计信息用于调试
+                        qDebug() << "负片平均灰度:" << mean_value << "中位数灰度:" << median_value;
+
+                        emit sendQImg(cvMatToQImage(result_bgr));
+                        break;
+                    }
+                    case 17: { // 简化版本：使用平均灰度值作为阈值
+                        cv::Mat gray_negative;
+                        cv::bitwise_not(screen_gray, gray_negative); // 转为负片
+
+                        // 计算负片的平均灰度值
+                        cv::Scalar mean_scalar = cv::mean(gray_negative);
+                        double mean_value = mean_scalar[0];
+
+                        // 使用平均灰度值作为阈值
+                        cv::Mat mask;
+                        cv::threshold(gray_negative, mask, mean_value, 255, cv::THRESH_BINARY);
+
+                        // 应用掩码
+                        cv::Mat result_negative;
+                        gray_negative.copyTo(result_negative, mask);
+
+                        // 转为原片
+                        cv::Mat result;
+                        cv::bitwise_not(result_negative, result);
+
+                        cv::Mat result_bgr;
+                        cv::cvtColor(result, result_bgr, cv::COLOR_GRAY2BGR);
+
+                        qDebug() << "使用的阈值:" << mean_value;
+
+                        emit sendQImg(cvMatToQImage(result_bgr));
+                        break;
+                    }
+                    case 18: { // 基于中位数分段的平均阈值筛选
+                        cv::Mat gray_negative;
+                        cv::bitwise_not(screen_gray, gray_negative); // 转为负片
+
+                        // 计算负片的直方图中位数
+                        std::vector<cv::Mat> images = {gray_negative};
+                        std::vector<int> channels = {0};
+                        std::vector<int> histSize = {256};
+                        std::vector<float> ranges = {0, 256};
+
+                        cv::Mat hist;
+                        cv::calcHist(images, channels, cv::Mat(), hist, histSize, ranges);
+
+                        // 计算中位数
+                        int total_pixels = gray_negative.rows * gray_negative.cols;
+                        int median_count = total_pixels / 2;
+                        int current_count = 0;
+                        double median_value = 0;
+
+                        for (int i = 0; i < 256; i++) {
+                            current_count += hist.at<float>(i);
+                            if (current_count >= median_count) {
+                                median_value = i;
+                                break;
+                            }
+                        }
+
+                        // 计算白色段（大于中位数）的平均值
+                        double white_sum = 0;
+                        int white_count = 0;
+
+                        for (int i = median_value + 1; i < 256; i++) {
+                            white_sum += i * hist.at<float>(i);
+                            white_count += hist.at<float>(i);
+                        }
+
+                        double white_mean = white_count > 0 ? white_sum / white_count : median_value;
+
+                        // 使用白色段的平均值作为阈值，去除低于该值的颜色
+                        cv::Mat mask;
+                        cv::threshold(gray_negative, mask, white_mean, 255, cv::THRESH_BINARY);
+
+                        // 应用掩码到原负片
+                        cv::Mat result_negative;
+                        gray_negative.copyTo(result_negative, mask);
+
+                        // 转为原片
+                        cv::Mat result;
+                        cv::bitwise_not(result_negative, result);
+
+                        // 转换为3通道图像用于显示
+                        cv::Mat result_bgr;
+                        cv::cvtColor(result, result_bgr, cv::COLOR_GRAY2BGR);
+
+                        // 输出统计信息用于调试
+                        qDebug() << "中位数:" << median_value << "白色段平均值:" << white_mean;
+
+                        emit sendQImg(cvMatToQImage(result_bgr));
+                        break;
+                    }
+                    case 19: { // 基于平均数分段的中位数阈值筛选
+                        cv::Mat gray_negative;
+                        cv::bitwise_not(screen_gray, gray_negative); // 转为负片
+
+                        // 计算负片的平均灰度值
+                        cv::Scalar mean_scalar = cv::mean(gray_negative);
+                        double mean_value = mean_scalar[0];
+
+                        // 计算负片的直方图
+                        std::vector<cv::Mat> images = {gray_negative};
+                        std::vector<int> channels = {0};
+                        std::vector<int> histSize = {256};
+                        std::vector<float> ranges = {0, 256};
+
+                        cv::Mat hist;
+                        cv::calcHist(images, channels, cv::Mat(), hist, histSize, ranges);
+
+                        // 计算白色段（大于平均数）的中位数
+                        int white_total_count = 0;
+                        for (int i = mean_value + 1; i < 256; i++) {
+                            white_total_count += hist.at<float>(i);
+                        }
+
+                        int white_median_count = white_total_count / 2;
+                        int current_count = 0;
+                        double white_median_value = mean_value; // 默认值
+
+                        for (int i = mean_value + 1; i < 256; i++) {
+                            current_count += hist.at<float>(i);
+                            if (current_count >= white_median_count) {
+                                white_median_value = i;
+                                break;
+                            }
+                        }
+
+                        // 使用白色段的中位数作为阈值，去除低于该值的颜色
+                        cv::Mat mask;
+                        cv::threshold(gray_negative, mask, white_median_value, 255, cv::THRESH_BINARY);
+
+                        // 应用掩码到原负片
+                        cv::Mat result_negative;
+                        gray_negative.copyTo(result_negative, mask);
+
+                        // 转为原片
+                        cv::Mat result;
+                        cv::bitwise_not(result_negative, result);
+
+                        // 转换为3通道图像用于显示
+                        cv::Mat result_bgr;
+                        cv::cvtColor(result, result_bgr, cv::COLOR_GRAY2BGR);
+
+                        // 输出统计信息用于调试
+                        qDebug() << "整体平均数:" << mean_value << "白色段中位数:" << white_median_value;
+
+                        emit sendQImg(cvMatToQImage(result_bgr));
+                        break;
+                    }
+                    case 20: { // 基于中位数分段的白色段中位数阈值筛选
+                        cv::Mat gray_negative;
+                        cv::bitwise_not(screen_gray, gray_negative); // 转为负片
+
+                        // 计算负片的直方图中位数（第一中位数）
+                        std::vector<cv::Mat> images = {gray_negative};
+                        std::vector<int> channels = {0};
+                        std::vector<int> histSize = {256};
+                        std::vector<float> ranges = {0, 256};
+
+                        cv::Mat hist;
+                        cv::calcHist(images, channels, cv::Mat(), hist, histSize, ranges);
+
+                        // 计算整体中位数
+                        int total_pixels = gray_negative.rows * gray_negative.cols;
+                        int median_count = total_pixels / 2;
+                        int current_count = 0;
+                        double overall_median = 0;
+
+                        for (int i = 0; i < 256; i++) {
+                            current_count += hist.at<float>(i);
+                            if (current_count >= median_count) {
+                                overall_median = i;
+                                break;
+                            }
+                        }
+
+                        // 计算白色段（大于整体中位数）的中位数（即第三四分位数Q3）
+                        int white_total_count = 0;
+                        for (int i = overall_median + 1; i < 256; i++) {
+                            white_total_count += hist.at<float>(i);
+                        }
+
+                        int white_median_count = white_total_count / 2;
+                        current_count = 0;
+                        double white_segment_median = overall_median; // 默认值
+
+                        for (int i = overall_median + 1; i < 256; i++) {
+                            current_count += hist.at<float>(i);
+                            if (current_count >= white_median_count) {
+                                white_segment_median = i;
+                                break;
+                            }
+                        }
+
+                        // 使用白色段的中位数作为阈值，去除低于该值的颜色
+                        cv::Mat mask;
+                        cv::threshold(gray_negative, mask, white_segment_median, 255, cv::THRESH_BINARY);
+
+                        // 应用掩码到原负片
+                        cv::Mat result_negative;
+                        gray_negative.copyTo(result_negative, mask);
+
+                        // 转为原片
+                        cv::Mat result;
+                        cv::bitwise_not(result_negative, result);
+
+                        // 转换为3通道图像用于显示
+                        cv::Mat result_bgr;
+                        cv::cvtColor(result, result_bgr, cv::COLOR_GRAY2BGR);
+
+                        // 输出统计信息用于调试
+                        qDebug() << "整体中位数:" << overall_median << "白色段中位数(Q3):" << white_segment_median;
+
+                        emit sendQImg(cvMatToQImage(result_bgr));
+                        break;
+                    }
+                    case 21: { // 基于平均数分段的白色段平均数阈值筛选
+                        cv::Mat gray_negative;
+                        cv::bitwise_not(screen_gray, gray_negative); // 转为负片
+
+                        // 计算负片的整体平均灰度值
+                        cv::Scalar mean_scalar = cv::mean(gray_negative);
+                        double overall_mean = mean_scalar[0];
+
+                        // 计算负片的直方图
+                        std::vector<cv::Mat> images = {gray_negative};
+                        std::vector<int> channels = {0};
+                        std::vector<int> histSize = {256};
+                        std::vector<float> ranges = {0, 256};
+
+                        cv::Mat hist;
+                        cv::calcHist(images, channels, cv::Mat(), hist, histSize, ranges);
+
+                        // 计算白色段（大于整体平均数）的平均值
+                        double white_sum = 0;
+                        int white_count = 0;
+
+                        for (int i = overall_mean + 1; i < 256; i++) {
+                            float pixel_count = hist.at<float>(i);
+                            white_sum += i * pixel_count;
+                            white_count += pixel_count;
+                        }
+
+                        double white_segment_mean = white_count > 0 ? white_sum / white_count : overall_mean;
+
+                        // 使用白色段的平均值作为阈值，去除低于该值的颜色
+                        cv::Mat mask;
+                        cv::threshold(gray_negative, mask, white_segment_mean, 255, cv::THRESH_BINARY);
+
+                        // 应用掩码到原负片
+                        cv::Mat result_negative;
+                        gray_negative.copyTo(result_negative, mask);
+
+                        // 转为原片
+                        cv::Mat result;
+                        cv::bitwise_not(result_negative, result);
+
+                        // 转换为3通道图像用于显示
+                        cv::Mat result_bgr;
+                        cv::cvtColor(result, result_bgr, cv::COLOR_GRAY2BGR);
+
+                        // 输出统计信息用于调试
+                        qDebug() << "整体平均数:" << overall_mean << "白色段平均数:" << white_segment_mean;
+
+                        emit sendQImg(cvMatToQImage(result_bgr));
+                        break;
+                    }
+                    case 22: { // 基于中位数分段的白色段中位数阈值筛选 + 模板匹配
+                        cv::Mat gray_negative;
+                        cv::bitwise_not(screen_gray, gray_negative); // 转为负片
+
+                        // 计算负片的直方图中位数（第一中位数）
+                        std::vector<cv::Mat> images = {gray_negative};
+                        std::vector<int> channels = {0};
+                        std::vector<int> histSize = {256};
+                        std::vector<float> ranges = {0, 256};
+
+                        cv::Mat hist;
+                        cv::calcHist(images, channels, cv::Mat(), hist, histSize, ranges);
+
+                        // 计算整体中位数
+                        int total_pixels = gray_negative.rows * gray_negative.cols;
+                        int median_count = total_pixels / 2;
+                        int current_count = 0;
+                        double overall_median = 0;
+
+                        for (int i = 0; i < 256; i++) {
+                            current_count += hist.at<float>(i);
+                            if (current_count >= median_count) {
+                                overall_median = i;
+                                break;
+                            }
+                        }
+
+                        // 计算白色段（大于整体中位数）的中位数（即第三四分位数Q3）
+                        int white_total_count = 0;
+                        for (int i = overall_median + 1; i < 256; i++) {
+                            white_total_count += hist.at<float>(i);
+                        }
+
+                        int white_median_count = white_total_count / 2;
+                        current_count = 0;
+                        double white_segment_median = overall_median; // 默认值
+
+                        for (int i = overall_median + 1; i < 256; i++) {
+                            current_count += hist.at<float>(i);
+                            if (current_count >= white_median_count) {
+                                white_segment_median = i;
+                                break;
+                            }
+                        }
+
+                        // 使用白色段的中位数作为阈值，去除低于该值的颜色
+                        cv::Mat mask;
+                        cv::threshold(gray_negative, mask, white_segment_median, 255, cv::THRESH_BINARY);
+
+                        // 应用掩码到原负片
+                        cv::Mat result_negative;
+                        gray_negative.copyTo(result_negative, mask);
+
+                        // 转为原片
+                        cv::Mat result;
+                        cv::bitwise_not(result_negative, result);
+
+                        // 转换为3通道图像用于显示
+                        cv::Mat result_bgr;
+                        cv::cvtColor(result, result_bgr, cv::COLOR_GRAY2BGR);
+
+                        // 将result_bgr转为源图像（复制原图用于模板匹配）
+                        cv::Mat source_image = screen.clone();
+
+                        // 读取模板图像
+                        cv::Mat templ = cv::imread("templ.jpg", cv::IMREAD_GRAYSCALE);
+                        if (templ.empty()) {
+                            qDebug() << "无法加载模板图像 templ.jpg";
+                            emit sendQImg(cvMatToQImage(result_bgr));
+                            break;
+                        }
+
+                        // 模板匹配
+                        cv::Mat match_result;
+                        cv::matchTemplate(screen_gray, templ, match_result, cv::TM_CCOEFF_NORMED);
+
+                        // 寻找最佳匹配位置
+                        double minVal, maxVal;
+                        cv::Point minLoc, maxLoc;
+                        cv::minMaxLoc(match_result, &minVal, &maxVal, &minLoc, &maxLoc);
+
+                        // 设置匹配阈值（可根据需要调整）
+                        double match_threshold = 0.0;
+                        if (maxVal >= match_threshold) {
+                            // 在result_bgr上绘制绿色矩形
+                            cv::Rect match_rect(maxLoc.x, maxLoc.y, templ.cols, templ.rows);
+                            cv::rectangle(result_bgr, match_rect, cv::Scalar(0, 255, 0), 2);
+
+                            // 可选：也在原图上绘制矩形用于对比
+                            // cv::rectangle(source_image, match_rect, cv::Scalar(0, 255, 0), 2);
+
+                            qDebug() << "找到匹配，相似度:" << maxVal << "位置:" << maxLoc.x << "," << maxLoc.y;
+                        } else {
+                            qDebug() << "未找到足够相似的匹配，最高相似度:" << maxVal;
+                        }
+
+                        // 输出统计信息用于调试
+                        qDebug() << "整体中位数:" << overall_median << "白色段中位数(Q3):" << white_segment_median;
+
+                        emit sendQImg(cvMatToQImage(result_bgr));
+                        break;
+                    }
+
                     default:
                         break;
                     }

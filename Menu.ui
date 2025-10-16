@@ -6,7 +6,7 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>215</width>
+    <width>225</width>
     <height>200</height>
    </rect>
   </property>
@@ -94,6 +94,51 @@
         <string>13HSV颜色提取+高斯模糊Canny</string>
        </property>
       </item>
+      <item>
+       <property name="text">
+        <string>14霍夫直线检测</string>
+       </property>
+      </item>
+      <item>
+       <property name="text">
+        <string>15RGB颜色提取</string>
+       </property>
+      </item>
+      <item>
+       <property name="text">
+        <string>16中位数灰度</string>
+       </property>
+      </item>
+      <item>
+       <property name="text">
+        <string>17平均灰度</string>
+       </property>
+      </item>
+      <item>
+       <property name="text">
+        <string>18中位数+平均数</string>
+       </property>
+      </item>
+      <item>
+       <property name="text">
+        <string>19平均数+中位数</string>
+       </property>
+      </item>
+      <item>
+       <property name="text">
+        <string>20中位数+中位数</string>
+       </property>
+      </item>
+      <item>
+       <property name="text">
+        <string>21平均数+平均数</string>
+       </property>
+      </item>
+      <item>
+       <property name="text">
+        <string>22中位数*2+模板匹配</string>
+       </property>
+      </item>
      </widget>
     </item>
     <item>
@@ -116,7 +161,7 @@
     <rect>
      <x>0</x>
      <y>0</y>
-     <width>215</width>
+     <width>225</width>
      <height>20</height>
     </rect>
    </property>
