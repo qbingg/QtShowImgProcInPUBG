@@ -6,7 +6,7 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>225</width>
+    <width>281</width>
     <height>200</height>
    </rect>
   </property>
@@ -149,6 +149,26 @@
         <string>24中位数筛选后模板匹配</string>
        </property>
       </item>
+      <item>
+       <property name="text">
+        <string>25子矩阵中位数筛选</string>
+       </property>
+      </item>
+      <item>
+       <property name="text">
+        <string>26子矩阵双重中位数筛选</string>
+       </property>
+      </item>
+      <item>
+       <property name="text">
+        <string>27自己写子矩阵中位数*2</string>
+       </property>
+      </item>
+      <item>
+       <property name="text">
+        <string>28子矩阵20*20+模板匹配</string>
+       </property>
+      </item>
      </widget>
     </item>
     <item>
@@ -171,7 +191,7 @@
     <rect>
      <x>0</x>
      <y>0</y>
-     <width>225</width>
+     <width>281</width>
      <height>20</height>
     </rect>
    </property>
