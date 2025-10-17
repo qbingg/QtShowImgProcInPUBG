@@ -1097,8 +1097,8 @@ protected:
                         cv::Mat gray_negative;
                         cv::bitwise_not(screen_gray, gray_negative); // 转为负片
 
-                        int grid_rows = 10;
-                        int grid_cols = 10;
+                        int grid_rows = 20;
+                        int grid_cols = 20;
 
                         int sub_height = gray_negative.rows / grid_rows;
                         int sub_width = gray_negative.cols / grid_cols;
@@ -1149,6 +1149,9 @@ protected:
                                 cv::Mat white_segment;
                                 submatrix.copyTo(white_segment, first_mask);
 
+                                // cv::imshow("",white_segment);
+                                // cv::waitKey(0);
+
                                 // 第二次中位数筛选：对白段区域再次计算中位数
                                 if (cv::countNonZero(first_mask) > 0) { // 确保白段区域有像素
                                     // 计算白段区域的直方图
@@ -1169,6 +1172,8 @@ protected:
                                             break;
                                         }
                                     }
+
+                                    qDebug()<<"case26的second_median_value："<<QString::number(second_median_value);
 
                                     // 第二次阈值筛选：在白段区域内再次筛选
                                     cv::Mat second_mask;
@@ -1570,6 +1575,482 @@ protected:
                         break;
                     }
 
+                    case 29:{//自己写子矩阵中位数*2
+                        // 使用已存在的screen_gray灰度图
+                        cv::Mat gray_negative;
+                        cv::bitwise_not(screen_gray, gray_negative); // 转为负片
+
+                        int grid_rows = 20;
+                        int grid_cols = 20;
+
+                        int sub_height = gray_negative.rows / grid_rows;
+                        int sub_width = gray_negative.cols / grid_cols;
+
+                        // 创建结果矩阵（负片形式）
+                        cv::Mat result_negative = cv::Mat::zeros(gray_negative.size(), gray_negative.type());
+
+                        // 遍历所有子矩阵
+                        for (int i = 0; i < grid_rows; i++) {
+                            for (int j = 0; j < grid_cols; j++) {
+                                // 计算子矩阵的边界
+                                int start_row = i * sub_height;
+                                int end_row = (i == grid_rows - 1) ? gray_negative.rows : (i + 1) * sub_height;
+                                int start_col = j * sub_width;
+                                int end_col = (j == grid_cols - 1) ? gray_negative.cols : (j + 1) * sub_width;
+
+                                // 提取子矩阵
+                                cv::Mat submatrix = gray_negative(cv::Range(start_row, end_row),
+                                                                  cv::Range(start_col, end_col));
+
+                                // 计算负片的直方图中位数（第一中位数）
+                                std::vector<cv::Mat> images = {submatrix};
+                                std::vector<int> channels = {0};
+                                std::vector<int> histSize = {256};
+                                std::vector<float> ranges = {0, 256};
+
+                                cv::Mat hist;
+                                cv::calcHist(images, channels, cv::Mat(), hist, histSize, ranges);
+
+                                // 计算整体中位数
+                                int total_pixels = submatrix.rows * submatrix.cols;
+                                int median_count = total_pixels / 2;
+                                int current_count = 0;
+                                double overall_median = 0;
+
+                                for (int k = 0; k < 256; k++) {
+                                    current_count += hist.at<float>(k);
+                                    if (current_count >= median_count) {
+                                        overall_median = k;
+                                        break;
+                                    }
+                                }
+
+                                // 计算白色段（大于整体中位数）的中位数（即第三四分位数Q3）
+                                int white_total_count = 0;
+                                for (int k = overall_median + 1; k < 256; k++) {
+                                    white_total_count += hist.at<float>(k);
+                                }
+
+                                int white_median_count = white_total_count / 2;
+                                current_count = 0;
+                                double white_segment_median = overall_median; // 默认值
+
+                                for (int k = overall_median + 1; k < 256; k++) {
+                                    current_count += hist.at<float>(k);
+                                    if (current_count >= white_median_count) {
+                                        white_segment_median = k;
+                                        break;
+                                    }
+                                }
+
+                                //qDebug()<<"case29的white_segment_median："<<QString::number(white_segment_median);
+
+                                // 使用中位数作为阈值，去除小于中位数的像素
+                                cv::Mat mask;
+                                cv::threshold(submatrix, mask, white_segment_median, 255, cv::THRESH_BINARY);
+
+                                // 应用掩码到当前子矩阵
+                                cv::Mat processed_submatrix;
+                                submatrix.copyTo(processed_submatrix, mask);
+
+                                // 将处理后的子矩阵放回结果矩阵
+                                processed_submatrix.copyTo(result_negative(cv::Range(start_row, end_row),
+                                                                           cv::Range(start_col, end_col)));
+
+                            }
+                        }
+
+                        // 转为原片（非负片）
+                        cv::Mat result;
+                        cv::bitwise_not(result_negative, result);
+
+                        // 转换为3通道图像用于显示
+                        cv::Mat result_bgr;
+                        cv::cvtColor(result, result_bgr, cv::COLOR_GRAY2BGR);
+
+                        /**/
+
+                        // 读取模板图像
+                        cv::Mat templ = cv::imread("templ.jpg", cv::IMREAD_GRAYSCALE);
+                        if (templ.empty()) {
+                            qDebug() << "无法加载模板图像 templ.jpg";
+                            //emit sendQImg(cvMatToQImage(result_bgr));
+                            break;
+                        }
+
+                        // 模板匹配
+                        cv::Mat match_result;
+                        cv::matchTemplate(result, templ, match_result, cv::TM_CCOEFF_NORMED);
+
+                        // 寻找最佳匹配位置
+                        double minVal, maxVal;
+                        cv::Point minLoc, maxLoc;
+                        cv::minMaxLoc(match_result, &minVal, &maxVal, &minLoc, &maxLoc);
+
+                        // 设置匹配阈值（可根据需要调整）
+                        double match_threshold = 0.0;
+                        if (maxVal >= match_threshold) {
+                            // 在result_bgr上绘制绿色矩形
+                            cv::Rect match_rect(maxLoc.x, maxLoc.y, templ.cols, templ.rows);
+                            cv::rectangle(result, match_rect, cv::Scalar(0, 0, 255), 2);
+
+                            qDebug() << "找到匹配，相似度:" << maxVal << "位置:" << maxLoc.x << "," << maxLoc.y;
+                        } else {
+                            qDebug() << "未找到足够相似的匹配，最高相似度:" << maxVal;
+                        }
+
+                        // 输出统计信息用于调试
+                        //qDebug() << "整体中位数:" << overall_median << "白色段中位数(Q3):" << white_segment_median;
+
+                        emit sendQImg(cvMatToQImage(result));
+                        break;
+                    }
+
+                    case 30: { // case26的修复：基于子矩阵灰度统计的双重阈值筛选（修复版），26没有去掉第一遍后的像素。
+                        // 使用已存在的screen_gray灰度图
+                        cv::Mat gray_negative;
+                        cv::bitwise_not(screen_gray, gray_negative); // 转为负片
+
+                        int grid_rows = 20;
+                        int grid_cols = 20;
+
+                        int sub_height = gray_negative.rows / grid_rows;
+                        int sub_width = gray_negative.cols / grid_cols;
+
+                        // 创建结果矩阵（负片形式）
+                        cv::Mat result_negative = cv::Mat::zeros(gray_negative.size(), gray_negative.type());
+
+                        // 遍历所有子矩阵
+                        for (int i = 0; i < grid_rows; i++) {
+                            for (int j = 0; j < grid_cols; j++) {
+                                // 计算子矩阵的边界
+                                int start_row = i * sub_height;
+                                int end_row = (i == grid_rows - 1) ? gray_negative.rows : (i + 1) * sub_height;
+                                int start_col = j * sub_width;
+                                int end_col = (j == grid_cols - 1) ? gray_negative.cols : (j + 1) * sub_width;
+
+                                // 提取子矩阵
+                                cv::Mat submatrix = gray_negative(cv::Range(start_row, end_row),
+                                                                  cv::Range(start_col, end_col));
+
+                                // 第一次中位数筛选：计算当前子矩阵的直方图中位数
+                                std::vector<cv::Mat> images = {submatrix};
+                                std::vector<int> channels = {0};
+                                std::vector<int> histSize = {256};
+                                std::vector<float> ranges = {0, 256};
+
+                                cv::Mat hist;
+                                cv::calcHist(images, channels, cv::Mat(), hist, histSize, ranges);
+
+                                // 计算第一次中位数
+                                int total_pixels = submatrix.rows * submatrix.cols;
+                                int median_count = total_pixels / 2;
+                                int current_count = 0;
+                                double first_median_value = 0;
+
+                                for (int k = 0; k < 256; k++) {
+                                    current_count += hist.at<float>(k);
+                                    if (current_count >= median_count) {
+                                        first_median_value = k;
+                                        break;
+                                    }
+                                }
+
+                                // 第一次阈值筛选：去除小于中位数的像素，得到白段区域
+                                cv::Mat first_mask;
+                                cv::threshold(submatrix, first_mask, first_median_value, 255, cv::THRESH_BINARY);
+
+                                cv::Mat white_segment;
+                                submatrix.copyTo(white_segment, first_mask);
+
+                                // 第二次中位数筛选：对白段区域再次计算中位数
+                                if (cv::countNonZero(first_mask) > 0) { // 确保白段区域有像素
+                                    // 修复：只对非零像素计算中位数
+                                    std::vector<uchar> valid_pixels;
+                                    for (int r = 0; r < white_segment.rows; r++) {
+                                        for (int c = 0; c < white_segment.cols; c++) {
+                                            uchar pixel = white_segment.at<uchar>(r, c);
+                                            if (pixel > 0) {  // 只考虑非零像素
+                                                valid_pixels.push_back(pixel);
+                                            }
+                                        }
+                                    }
+
+                                    double second_median_value = first_median_value; // 默认值
+
+                                    if (!valid_pixels.empty()) {
+                                        // 对有效像素排序求中位数
+                                        std::sort(valid_pixels.begin(), valid_pixels.end());
+                                        second_median_value = valid_pixels[valid_pixels.size() / 2];
+
+                                        // 确保第二次阈值比第一次高
+                                        if (second_median_value <= first_median_value) {
+                                            second_median_value = first_median_value + 1;
+                                        }
+                                    }
+
+                                    qDebug() << "case26的second_median_value：" << QString::number(second_median_value)
+                                             << "有效像素数:" << valid_pixels.size();
+
+                                    // 第二次阈值筛选：在白段区域内再次筛选
+                                    cv::Mat second_mask;
+                                    cv::threshold(white_segment, second_mask, second_median_value, 255, cv::THRESH_BINARY);
+
+                                    // 应用第二次掩码
+                                    cv::Mat final_white_segment;
+                                    white_segment.copyTo(final_white_segment, second_mask);
+
+                                    // 将最终处理后的子矩阵放回结果矩阵
+                                    final_white_segment.copyTo(result_negative(cv::Range(start_row, end_row),
+                                                                               cv::Range(start_col, end_col)));
+
+                                } else {
+                                    // 如果没有白段像素，直接使用第一次筛选结果
+                                    white_segment.copyTo(result_negative(cv::Range(start_row, end_row),
+                                                                         cv::Range(start_col, end_col)));
+                                }
+                            }
+                        }
+
+                        // 转为原片（非负片）
+                        cv::Mat result;
+                        cv::bitwise_not(result_negative, result);
+
+                        // 转换为3通道图像用于显示
+                        cv::Mat result_bgr;
+                        cv::cvtColor(result, result_bgr, cv::COLOR_GRAY2BGR);
+
+                        // 输出总体统计信息
+                        qDebug() << "双重阈值筛选完成 - 网格:" << grid_rows << "x" << grid_cols;
+
+                        emit sendQImg(cvMatToQImage(result_bgr));
+                        break;
+                    }
+                    case 31:{//直接取75%，非线性数据下，与Q3等价吗？
+
+                        cv::Mat gray_negative;
+                        cv::bitwise_not(screen_gray, gray_negative); // 转为负片
+
+                        int grid_rows = 20;
+                        int grid_cols = 20;
+
+                        int sub_height = gray_negative.rows / grid_rows;
+                        int sub_width = gray_negative.cols / grid_cols;
+
+                        // 创建结果矩阵（负片形式）
+                        cv::Mat result_negative = cv::Mat::zeros(gray_negative.size(), gray_negative.type());
+
+                        // 遍历所有子矩阵
+                        for (int i = 0; i < grid_rows; i++) {
+                            for (int j = 0; j < grid_cols; j++) {
+                                // 计算子矩阵的边界
+                                int start_row = i * sub_height;
+                                int end_row = (i == grid_rows - 1) ? gray_negative.rows : (i + 1) * sub_height;
+                                int start_col = j * sub_width;
+                                int end_col = (j == grid_cols - 1) ? gray_negative.cols : (j + 1) * sub_width;
+
+                                // 提取子矩阵
+                                cv::Mat submatrix = gray_negative(cv::Range(start_row, end_row),
+                                                                  cv::Range(start_col, end_col));
+
+                                // 计算负片的直方图中位数（第一中位数）
+                                std::vector<cv::Mat> images = {submatrix};
+                                std::vector<int> channels = {0};
+                                std::vector<int> histSize = {256};
+                                std::vector<float> ranges = {0, 256};
+
+                                cv::Mat hist;
+                                cv::calcHist(images, channels, cv::Mat(), hist, histSize, ranges);
+
+                                // 计算整体中位数
+                                int total_pixels = submatrix.rows * submatrix.cols;
+                                int median_count = total_pixels * 0.75f;
+                                int current_count = 0;
+                                double overall_median = 0;
+
+                                for (int k = 0; k < 256; k++) {
+                                    current_count += hist.at<float>(k);
+                                    if (current_count >= median_count) {
+                                        overall_median = k;
+                                        break;
+                                    }
+                                }
+
+                                double white_segment_median = overall_median; // 默认值
+
+                                // 使用中位数作为阈值，去除小于中位数的像素
+                                cv::Mat mask;
+                                cv::threshold(submatrix, mask, white_segment_median, 255, cv::THRESH_BINARY);
+
+                                // 应用掩码到当前子矩阵
+                                cv::Mat processed_submatrix;
+                                submatrix.copyTo(processed_submatrix, mask);
+
+                                // 将处理后的子矩阵放回结果矩阵
+                                processed_submatrix.copyTo(result_negative(cv::Range(start_row, end_row),
+                                                                           cv::Range(start_col, end_col)));
+
+                            }
+                        }
+
+                        // 转为原片（非负片）
+                        cv::Mat result;
+                        cv::bitwise_not(result_negative, result);
+
+                        // 转换为3通道图像用于显示
+                        cv::Mat result_bgr;
+                        cv::cvtColor(result, result_bgr, cv::COLOR_GRAY2BGR);
+
+                        /**/
+
+                        // 读取模板图像
+                        cv::Mat templ = cv::imread("templ.jpg", cv::IMREAD_GRAYSCALE);
+                        if (templ.empty()) {
+                            qDebug() << "无法加载模板图像 templ.jpg";
+                            //emit sendQImg(cvMatToQImage(result_bgr));
+                            break;
+                        }
+
+                        // 模板匹配
+                        cv::Mat match_result;
+                        cv::matchTemplate(result, templ, match_result, cv::TM_CCOEFF_NORMED);
+
+                        // 寻找最佳匹配位置
+                        double minVal, maxVal;
+                        cv::Point minLoc, maxLoc;
+                        cv::minMaxLoc(match_result, &minVal, &maxVal, &minLoc, &maxLoc);
+
+                        // 设置匹配阈值（可根据需要调整）
+                        double match_threshold = 0.0;
+                        if (maxVal >= match_threshold) {
+                            // 在result_bgr上绘制绿色矩形
+                            cv::Rect match_rect(maxLoc.x, maxLoc.y, templ.cols, templ.rows);
+                            cv::rectangle(result_bgr, match_rect, cv::Scalar(0, 0, 255), 2);
+
+                            qDebug() << "找到匹配，相似度:" << maxVal << "位置:" << maxLoc.x << "," << maxLoc.y;
+                        } else {
+                            qDebug() << "未找到足够相似的匹配，最高相似度:" << maxVal;
+                        }
+
+                        // 输出统计信息用于调试
+                        //qDebug() << "整体中位数:" << overall_median << "白色段中位数(Q3):" << white_segment_median;
+
+                        emit sendQImg(cvMatToQImage(result_bgr));
+                        break;
+                    }
+                    case 32:{//直接取90%
+
+                        cv::Mat gray_negative;
+                        cv::bitwise_not(screen_gray, gray_negative); // 转为负片
+
+                        int grid_rows = 20;
+                        int grid_cols = 20;
+
+                        int sub_height = gray_negative.rows / grid_rows;
+                        int sub_width = gray_negative.cols / grid_cols;
+
+                        // 创建结果矩阵（负片形式）
+                        cv::Mat result_negative = cv::Mat::zeros(gray_negative.size(), gray_negative.type());
+
+                        // 遍历所有子矩阵
+                        for (int i = 0; i < grid_rows; i++) {
+                            for (int j = 0; j < grid_cols; j++) {
+                                // 计算子矩阵的边界
+                                int start_row = i * sub_height;
+                                int end_row = (i == grid_rows - 1) ? gray_negative.rows : (i + 1) * sub_height;
+                                int start_col = j * sub_width;
+                                int end_col = (j == grid_cols - 1) ? gray_negative.cols : (j + 1) * sub_width;
+
+                                // 提取子矩阵
+                                cv::Mat submatrix = gray_negative(cv::Range(start_row, end_row),
+                                                                  cv::Range(start_col, end_col));
+
+                                // 计算负片的直方图中位数（第一中位数）
+                                std::vector<cv::Mat> images = {submatrix};
+                                std::vector<int> channels = {0};
+                                std::vector<int> histSize = {256};
+                                std::vector<float> ranges = {0, 256};
+
+                                cv::Mat hist;
+                                cv::calcHist(images, channels, cv::Mat(), hist, histSize, ranges);
+
+                                // 计算整体中位数
+                                int total_pixels = submatrix.rows * submatrix.cols;
+                                // int median_count = total_pixels * 0.75f;
+                                int median_count = total_pixels * 0.90f;//90%
+                                int current_count = 0;
+                                double overall_median = 0;
+
+                                for (int k = 0; k < 256; k++) {
+                                    current_count += hist.at<float>(k);
+                                    if (current_count >= median_count) {
+                                        overall_median = k;
+                                        break;
+                                    }
+                                }
+
+                                double white_segment_median = overall_median; // 默认值
+
+                                // 使用中位数作为阈值，去除小于中位数的像素
+                                cv::Mat mask;
+                                cv::threshold(submatrix, mask, white_segment_median, 255, cv::THRESH_BINARY);
+
+                                // 应用掩码到当前子矩阵
+                                cv::Mat processed_submatrix;
+                                submatrix.copyTo(processed_submatrix, mask);
+
+                                // 将处理后的子矩阵放回结果矩阵
+                                processed_submatrix.copyTo(result_negative(cv::Range(start_row, end_row),
+                                                                           cv::Range(start_col, end_col)));
+
+                            }
+                        }
+
+                        // 转为原片（非负片）
+                        cv::Mat result;
+                        cv::bitwise_not(result_negative, result);
+
+                        // 转换为3通道图像用于显示
+                        cv::Mat result_bgr;
+                        cv::cvtColor(result, result_bgr, cv::COLOR_GRAY2BGR);
+
+                        /**/
+
+                        // 读取模板图像
+                        cv::Mat templ = cv::imread("templ.jpg", cv::IMREAD_GRAYSCALE);
+                        if (templ.empty()) {
+                            qDebug() << "无法加载模板图像 templ.jpg";
+                            //emit sendQImg(cvMatToQImage(result_bgr));
+                            break;
+                        }
+
+                        // 模板匹配
+                        cv::Mat match_result;
+                        cv::matchTemplate(result, templ, match_result, cv::TM_CCOEFF_NORMED);
+
+                        // 寻找最佳匹配位置
+                        double minVal, maxVal;
+                        cv::Point minLoc, maxLoc;
+                        cv::minMaxLoc(match_result, &minVal, &maxVal, &minLoc, &maxLoc);
+
+                        // 设置匹配阈值（可根据需要调整）
+                        double match_threshold = 0.0;
+                        if (maxVal >= match_threshold) {
+                            // 在result_bgr上绘制绿色矩形
+                            cv::Rect match_rect(maxLoc.x, maxLoc.y, templ.cols, templ.rows);
+                            cv::rectangle(result_bgr, match_rect, cv::Scalar(0, 0, 255), 2);
+
+                            qDebug() << "找到匹配，相似度:" << maxVal << "位置:" << maxLoc.x << "," << maxLoc.y;
+                        } else {
+                            qDebug() << "未找到足够相似的匹配，最高相似度:" << maxVal;
+                        }
+
+                        // 输出统计信息用于调试
+                        //qDebug() << "整体中位数:" << overall_median << "白色段中位数(Q3):" << white_segment_median;
+
+                        emit sendQImg(cvMatToQImage(result_bgr));
+                        break;
+                    }
 
                     default:
                         break;

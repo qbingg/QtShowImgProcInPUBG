@@ -161,12 +161,32 @@
       </item>
       <item>
        <property name="text">
-        <string>27自己写子矩阵中位数*2</string>
+        <string>27自己写子矩阵中位数*2（直接取Q3一次筛选）</string>
        </property>
       </item>
       <item>
        <property name="text">
-        <string>28子矩阵20*20+模板匹配</string>
+        <string>28子矩阵20*20+模板匹配（直接取Q3一次筛选）</string>
+       </property>
+      </item>
+      <item>
+       <property name="text">
+        <string>29基于28去掉第二次for（直接取Q3一次筛选）</string>
+       </property>
+      </item>
+      <item>
+       <property name="text">
+        <string>30 case26的修复，26没有去掉第一遍后的像素（这是真正的两次筛选）</string>
+       </property>
+      </item>
+      <item>
+       <property name="text">
+        <string>31与Q3操作做对比，直接取75%操作</string>
+       </property>
+      </item>
+      <item>
+       <property name="text">
+        <string>32直接取90%，测试稳定性</string>
        </property>
       </item>
      </widget>

@@ -15,8 +15,8 @@ ShowImgWidget::ShowImgWidget(QWidget *parent)
     // int y2 =1170;
     int x1 = 1000;
     int y1 =420;
-    int x2 = 1570;
-    int y2 =950;
+    int x2 = 1571;
+    int y2 =951;
     // int x2 = 1600;
     // int y2 =1000;
     resize(x2-x1,y2-y1);
