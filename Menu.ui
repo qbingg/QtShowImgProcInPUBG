@@ -6,7 +6,7 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>281</width>
+    <width>422</width>
     <height>200</height>
    </rect>
   </property>
@@ -189,6 +189,26 @@
         <string>32直接取90%，测试稳定性</string>
        </property>
       </item>
+      <item>
+       <property name="text">
+        <string>33阈值80%，负片+BINARY+掩码应用+负片</string>
+       </property>
+      </item>
+      <item>
+       <property name="text">
+        <string>34阈值20%，BINARY_INV+掩码应用</string>
+       </property>
+      </item>
+      <item>
+       <property name="text">
+        <string>35阈值80%，负片+TOZERO+负片</string>
+       </property>
+      </item>
+      <item>
+       <property name="text">
+        <string>36阈值20%，BINARY_TRUNC</string>
+       </property>
+      </item>
      </widget>
     </item>
     <item>
@@ -211,8 +231,8 @@
     <rect>
      <x>0</x>
      <y>0</y>
-     <width>281</width>
-     <height>20</height>
+     <width>422</width>
+     <height>21</height>
     </rect>
    </property>
   </widget>
